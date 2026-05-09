@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
 
 	"cas-relay/internal/config"
 	"cas-relay/internal/handler"
@@ -42,6 +43,20 @@ func main() {
 
 	grpcOpts := []grpc.ServerOption{
 		grpc.MaxRecvMsgSize(2 << 20), // 2 MB — accommodates 1 MB payload + framing overhead
+		// Allow worker-side HTTP/2 keepalive pings every 10s (workers ping
+		// every 20s; default server MinTime is 5min, which would terminate
+		// keepalive-enabled clients with ENHANCE_YOUR_CALM).
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime:             10 * time.Second,
+			PermitWithoutStream: true,
+		}),
+		// Server-initiated keepalive: probe idle clients so the server side
+		// also detects half-open connections (e.g. when the worker host went
+		// away without sending RST).
+		grpc.KeepaliveParams(keepalive.ServerParameters{
+			Time:    30 * time.Second,
+			Timeout: 10 * time.Second,
+		}),
 	}
 	if cfg.TLSCert != "" && cfg.TLSKey != "" {
 		creds, err := credentials.NewServerTLSFromFile(cfg.TLSCert, cfg.TLSKey)
