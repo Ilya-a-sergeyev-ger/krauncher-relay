@@ -1,0 +1,20 @@
+[Unit]
+Description=CAS Relay service
+After=network.target syslog.target
+
+[Install]
+WantedBy=multi-user.target
+Alias=cas-relay.service
+
+[Service]
+Type=simple
+StandardOutput=journal
+StandardError=inherit
+Restart=always
+
+Environment=MILVUSCONF=/opt/cas-relay
+Environment=DEPLOY_MODE=STANDALONE
+LoadCredentialEncrypted=cas_relay_secret:/etc/cas-relay/credentials/cas_relay_secret.cred
+LoadCredentialEncrypted=cas_relay_token_secret:/etc/cas-relay/credentials/cas_relay_token_secret.cred
+ExecStart=/opt/cas-relay/run.sh
+

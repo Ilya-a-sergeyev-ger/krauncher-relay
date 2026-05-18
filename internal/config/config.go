@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -64,8 +66,8 @@ func Load() (*Config, error) {
 		RelayID:        getenv("CAS_RELAY_ID", ""),
 		Port:           port,
 		HealthPort:     getenvInt("CAS_RELAY_HEALTH_PORT", port+1),
-		WorkerSecret:   getenv("CAS_RELAY_SECRET", ""),
-		TokenSecret:    getenv("CAS_RELAY_TOKEN_SECRET", ""),
+		WorkerSecret:   getsecret("CAS_RELAY_SECRET", ""),
+		TokenSecret:    getsecret("CAS_RELAY_TOKEN_SECRET", ""),
 		RingBufferSize: getenvInt("CAS_RELAY_RING_BUFFER_SIZE", 1000),
 		GCInterval:     time.Duration(getenvInt("CAS_RELAY_GC_INTERVAL_SEC", 60)) * time.Second,
 		StreamTTL:      time.Duration(getenvInt("CAS_RELAY_STREAM_TTL_SEC", 300)) * time.Second,
@@ -98,6 +100,18 @@ func Load() (*Config, error) {
 		return nil, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+// getsecret returns the value from $CREDENTIALS_DIRECTORY/<lowercase_key>
+// when the file is present (systemd-creds), otherwise falls back to env.
+func getsecret(key, def string) string {
+	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+		path := filepath.Join(dir, strings.ToLower(key))
+		if data, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(data))
+		}
+	}
+	return getenv(key, def)
 }
 
 func getenv(key, def string) string {
