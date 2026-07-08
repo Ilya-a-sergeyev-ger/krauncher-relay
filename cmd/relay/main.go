@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -117,11 +118,32 @@ func setupLogging(cfg *config.Config) {
 	}
 	zerolog.SetGlobalLevel(level)
 
+	var fileOut *os.File
+	if cfg.LogFile != "" {
+		f, err := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "log file open failed, stdout only: %v\n", err)
+		} else {
+			fileOut = f
+		}
+	}
+
 	var logger zerolog.Logger
 	if cfg.LogJSON {
-		logger = zerolog.New(os.Stdout).With().Timestamp().Logger()
+		out := io.Writer(os.Stdout)
+		if fileOut != nil {
+			out = zerolog.MultiLevelWriter(os.Stdout, fileOut)
+		}
+		logger = zerolog.New(out).With().Timestamp().Logger()
 	} else {
-		logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout}).With().Timestamp().Logger()
+		out := io.Writer(zerolog.ConsoleWriter{Out: os.Stdout})
+		if fileOut != nil {
+			out = zerolog.MultiLevelWriter(
+				zerolog.ConsoleWriter{Out: os.Stdout},
+				zerolog.ConsoleWriter{Out: fileOut, NoColor: true},
+			)
+		}
+		logger = zerolog.New(out).With().Timestamp().Logger()
 	}
 	if cfg.RelayID != "" {
 		logger = logger.With().Str("relay_id", cfg.RelayID).Logger()

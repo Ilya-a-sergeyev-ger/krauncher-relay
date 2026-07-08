@@ -52,6 +52,11 @@ type Config struct {
 	// LogLevel is the minimum log level: "debug", "info", "warn", "error".
 	LogLevel string // CAS_RELAY_LOG_LEVEL (default "info")
 
+	// LogFile is a path to a log file. When set, logs are written to the
+	// file (append, created if missing) in addition to stdout. Empty
+	// disables file logging (stdout only, backward-compatible default).
+	LogFile string // CAS_RELAY_LOG_FILE (path)
+
 	// TLSCert and TLSKey are paths to a PEM-encoded server certificate and
 	// private key. When BOTH are set the gRPC server runs over TLS;
 	// otherwise it falls back to plaintext (backward-compatible default).
@@ -73,6 +78,7 @@ func Load() (*Config, error) {
 		StreamTTL:      time.Duration(getenvInt("CAS_RELAY_STREAM_TTL_SEC", 300)) * time.Second,
 		LogJSON:        getenvBool("CAS_RELAY_LOG_JSON", true),
 		LogLevel:       getenv("CAS_RELAY_LOG_LEVEL", "info"),
+		LogFile:        getenv("CAS_RELAY_LOG_FILE", ""),
 		TLSCert:        getenv("CAS_RELAY_TLS_CERT", ""),
 		TLSKey:         getenv("CAS_RELAY_TLS_KEY", ""),
 	}
