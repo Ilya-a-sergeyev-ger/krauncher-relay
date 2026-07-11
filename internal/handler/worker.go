@@ -1,4 +1,4 @@
-// Copyright (c) 2024-2026 Ilya Sergeev. Licensed under the MIT License.
+// Copyright (c) 2026 Ilya Sergeev. Licensed under the MIT License.
 
 package handler
 
@@ -80,6 +80,42 @@ func (s *RelayServer) WorkerStream(grpcStream relayv1.Relay_WorkerStreamServer) 
 				Msg("command_sent_to_worker")
 		}
 	}
+}
+
+// UploadResult implements the unary RPC that stores the worker's encrypted
+// task result in the disk mailbox until the client fetches it. Data is not
+// realtime (unlike the log stream), so store-and-forward with guaranteed
+// delivery is the right transport.
+func (s *RelayServer) UploadResult(ctx context.Context, req *relayv1.UploadResultRequest) (*relayv1.UploadResultResponse, error) {
+	claims, err := auth.VerifyWorkerMetadata(ctx, s.cfg.WorkerSecret)
+	if err != nil {
+		return nil, status.Errorf(codes.Unauthenticated, "worker auth failed: %v", err)
+	}
+
+	if len(req.Data) > maxInlineBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "result too large (max %d MB)", maxInlineBytes>>20)
+	}
+
+	// Same envelope contract as UploadPayload: JSON with a non-empty "enc".
+	var parsed struct {
+		Enc string `json:"enc"`
+	}
+	if err := json.Unmarshal(req.Data, &parsed); err != nil || parsed.Enc == "" {
+		return nil, status.Errorf(codes.InvalidArgument,
+			`invalid result data: expected {"enc":"<base64url>"}`)
+	}
+
+	if err := s.mailbox.Put(req.TaskId, req.Data); err != nil {
+		return nil, status.Errorf(codes.ResourceExhausted, "result store failed: %v", err)
+	}
+
+	log.Info().
+		Str("task_id", req.TaskId).
+		Str("worker_id", claims.WorkerID).
+		Int("bytes", len(req.Data)).
+		Msg("result_stored")
+
+	return &relayv1.UploadResultResponse{}, nil
 }
 
 // workerReadLoop receives WorkerMessage protos from the stream, converts them

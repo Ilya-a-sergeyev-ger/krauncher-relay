@@ -1,4 +1,4 @@
-// Copyright (c) 2024-2026 Ilya Sergeev. Licensed under the MIT License.
+// Copyright (c) 2026 Ilya Sergeev. Licensed under the MIT License.
 
 package main
 
@@ -23,6 +23,7 @@ import (
 
 	"cas-relay/internal/config"
 	"cas-relay/internal/handler"
+	"cas-relay/internal/mailbox"
 	"cas-relay/internal/relayv1"
 	"cas-relay/internal/stream"
 )
@@ -38,12 +39,19 @@ func main() {
 
 	hub := stream.NewHub(cfg.RingBufferSize)
 	payloadHub := stream.NewPayloadHub()
+	mbox, err := mailbox.New(cfg.ResultDir, cfg.ResultRetention)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailbox error: %v\n", err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	grpcOpts := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(2 << 20), // 2 MB — accommodates 1 MB payload + framing overhead
+		// 24 MB — accommodates the 16 MB plaintext inline budget after
+		// base64 + JSON framing (see doc/values_api_plan.md, main repo).
+		grpc.MaxRecvMsgSize(24 << 20),
 		// Allow worker-side HTTP/2 keepalive pings every 10s (workers ping
 		// every 20s; default server MinTime is 5min, which would terminate
 		// keepalive-enabled clients with ENHANCE_YOUR_CALM).
@@ -73,7 +81,7 @@ func main() {
 		log.Warn().Msg("relay_tls_disabled_plaintext")
 	}
 	grpcSrv := grpc.NewServer(grpcOpts...)
-	relayv1.RegisterRelayServer(grpcSrv, handler.NewRelayServer(ctx, hub, payloadHub, cfg))
+	relayv1.RegisterRelayServer(grpcSrv, handler.NewRelayServer(ctx, hub, payloadHub, mbox, cfg))
 
 	// Standard gRPC health check service (used by Kubernetes gRPC probes).
 	healthSrv := health.NewServer()
@@ -81,6 +89,7 @@ func main() {
 	healthSrv.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 
 	go runGC(ctx, hub, cfg)
+	go mbox.RunJanitor(ctx.Done(), cfg.GCInterval)
 	go serveHealthHTTP(cfg.HealthPort, hub, cfg)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))

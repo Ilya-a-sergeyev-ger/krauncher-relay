@@ -28,6 +28,8 @@ const (
 	Relay_TaskStream_FullMethodName    = "/relay.v1.Relay/TaskStream"
 	Relay_UploadPayload_FullMethodName = "/relay.v1.Relay/UploadPayload"
 	Relay_CancelTask_FullMethodName    = "/relay.v1.Relay/CancelTask"
+	Relay_UploadResult_FullMethodName  = "/relay.v1.Relay/UploadResult"
+	Relay_FetchResult_FullMethodName   = "/relay.v1.Relay/FetchResult"
 )
 
 // RelayClient is the client API for Relay service.
@@ -49,6 +51,12 @@ type RelayClient interface {
 	// CancelTask sends a cancel signal to the worker executing the given task.
 	// The client must present a valid relay_task_token scoped to that task_id.
 	CancelTask(ctx context.Context, in *CancelTaskRequest, opts ...grpc.CallOption) (*CancelTaskResponse, error)
+	// UploadResult stores the worker's encrypted task result in the relay's
+	// disk mailbox until the client fetches it (worker HMAC auth).
+	UploadResult(ctx context.Context, in *UploadResultRequest, opts ...grpc.CallOption) (*UploadResultResponse, error)
+	// FetchResult retrieves and deletes the stored result for a task
+	// (client bearer-token auth, scoped to the task_id).
+	FetchResult(ctx context.Context, in *FetchResultRequest, opts ...grpc.CallOption) (*FetchResultResponse, error)
 }
 
 type relayClient struct {
@@ -111,6 +119,26 @@ func (c *relayClient) CancelTask(ctx context.Context, in *CancelTaskRequest, opt
 	return out, nil
 }
 
+func (c *relayClient) UploadResult(ctx context.Context, in *UploadResultRequest, opts ...grpc.CallOption) (*UploadResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadResultResponse)
+	err := c.cc.Invoke(ctx, Relay_UploadResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *relayClient) FetchResult(ctx context.Context, in *FetchResultRequest, opts ...grpc.CallOption) (*FetchResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FetchResultResponse)
+	err := c.cc.Invoke(ctx, Relay_FetchResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RelayServer is the server API for Relay service.
 // All implementations must embed UnimplementedRelayServer
 // for forward compatibility.
@@ -130,6 +158,12 @@ type RelayServer interface {
 	// CancelTask sends a cancel signal to the worker executing the given task.
 	// The client must present a valid relay_task_token scoped to that task_id.
 	CancelTask(context.Context, *CancelTaskRequest) (*CancelTaskResponse, error)
+	// UploadResult stores the worker's encrypted task result in the relay's
+	// disk mailbox until the client fetches it (worker HMAC auth).
+	UploadResult(context.Context, *UploadResultRequest) (*UploadResultResponse, error)
+	// FetchResult retrieves and deletes the stored result for a task
+	// (client bearer-token auth, scoped to the task_id).
+	FetchResult(context.Context, *FetchResultRequest) (*FetchResultResponse, error)
 	mustEmbedUnimplementedRelayServer()
 }
 
@@ -151,6 +185,12 @@ func (UnimplementedRelayServer) UploadPayload(context.Context, *UploadPayloadReq
 }
 func (UnimplementedRelayServer) CancelTask(context.Context, *CancelTaskRequest) (*CancelTaskResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelTask not implemented")
+}
+func (UnimplementedRelayServer) UploadResult(context.Context, *UploadResultRequest) (*UploadResultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UploadResult not implemented")
+}
+func (UnimplementedRelayServer) FetchResult(context.Context, *FetchResultRequest) (*FetchResultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method FetchResult not implemented")
 }
 func (UnimplementedRelayServer) mustEmbedUnimplementedRelayServer() {}
 func (UnimplementedRelayServer) testEmbeddedByValue()               {}
@@ -227,6 +267,42 @@ func _Relay_CancelTask_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Relay_UploadResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServer).UploadResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Relay_UploadResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServer).UploadResult(ctx, req.(*UploadResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Relay_FetchResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FetchResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServer).FetchResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Relay_FetchResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServer).FetchResult(ctx, req.(*FetchResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Relay_ServiceDesc is the grpc.ServiceDesc for Relay service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -241,6 +317,14 @@ var Relay_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelTask",
 			Handler:    _Relay_CancelTask_Handler,
+		},
+		{
+			MethodName: "UploadResult",
+			Handler:    _Relay_UploadResult_Handler,
+		},
+		{
+			MethodName: "FetchResult",
+			Handler:    _Relay_FetchResult_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

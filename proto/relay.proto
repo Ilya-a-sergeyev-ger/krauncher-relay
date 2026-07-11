@@ -26,6 +26,14 @@ service Relay {
   // CancelTask sends a cancel signal to the worker executing the given task.
   // The client must present a valid relay_task_token scoped to that task_id.
   rpc CancelTask(CancelTaskRequest) returns (CancelTaskResponse);
+
+  // UploadResult stores the worker's encrypted task result in the relay's
+  // disk mailbox until the client fetches it (worker HMAC auth).
+  rpc UploadResult(UploadResultRequest) returns (UploadResultResponse);
+
+  // FetchResult retrieves and deletes the stored result for a task
+  // (client bearer-token auth, scoped to the task_id).
+  rpc FetchResult(FetchResultRequest) returns (FetchResultResponse);
 }
 
 // WorkerMessage is a single message sent by a worker to the relay.
@@ -78,3 +86,20 @@ message CancelTaskRequest {
 }
 
 message CancelTaskResponse {}
+
+// UploadResultRequest carries the encrypted task result from the worker.
+message UploadResultRequest {
+  string task_id = 1;
+  bytes  data    = 2;  // JSON: {"enc": "<base64url(nonce + ciphertext)>"}
+}
+
+message UploadResultResponse {}
+
+// FetchResultRequest asks for the stored result of a task.
+message FetchResultRequest {
+  string task_id = 1;
+}
+
+message FetchResultResponse {
+  bytes data = 1;  // same JSON the worker uploaded
+}
