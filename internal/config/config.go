@@ -1,4 +1,4 @@
-// Copyright (c) 2024-2026 Ilya Sergeev. Licensed under the MIT License.
+// Copyright (c) 2026 Ilya Sergeev. Licensed under the MIT License.
 
 // Package config loads cas-relay runtime configuration from environment variables.
 package config
@@ -45,6 +45,14 @@ type Config struct {
 	// activity before GC closes and removes it.
 	StreamTTL time.Duration // CAS_RELAY_STREAM_TTL_SEC (default 300)
 
+	// ResultDir is the directory where encrypted task results are stored
+	// until the client fetches them (disk-only mailbox, survives restarts).
+	ResultDir string // CAS_RELAY_RESULT_DIR (default "/var/lib/cas-relay/results")
+
+	// ResultRetention is how long an unfetched result is kept before the
+	// janitor deletes it.
+	ResultRetention time.Duration // CAS_RELAY_RESULT_TTL_SEC (default 600)
+
 	// LogJSON controls structured JSON output. Set to false for human-readable
 	// pretty-printed logs during development.
 	LogJSON bool // CAS_RELAY_LOG_JSON (default true)
@@ -76,6 +84,8 @@ func Load() (*Config, error) {
 		RingBufferSize: getenvInt("CAS_RELAY_RING_BUFFER_SIZE", 1000),
 		GCInterval:     time.Duration(getenvInt("CAS_RELAY_GC_INTERVAL_SEC", 60)) * time.Second,
 		StreamTTL:      time.Duration(getenvInt("CAS_RELAY_STREAM_TTL_SEC", 300)) * time.Second,
+		ResultDir:      getenv("CAS_RELAY_RESULT_DIR", "/var/lib/cas-relay/results"),
+		ResultRetention: time.Duration(getenvInt("CAS_RELAY_RESULT_TTL_SEC", 600)) * time.Second,
 		LogJSON:        getenvBool("CAS_RELAY_LOG_JSON", true),
 		LogLevel:       getenv("CAS_RELAY_LOG_LEVEL", "info"),
 		LogFile:        getenv("CAS_RELAY_LOG_FILE", ""),

@@ -1,4 +1,4 @@
-// Copyright (c) 2024-2026 Ilya Sergeev. Licensed under the MIT License.
+// Copyright (c) 2026 Ilya Sergeev. Licensed under the MIT License.
 
 package handler_test
 
@@ -19,6 +19,7 @@ import (
 	"cas-relay/internal/auth"
 	"cas-relay/internal/config"
 	"cas-relay/internal/handler"
+	"cas-relay/internal/mailbox"
 	"cas-relay/internal/relayv1"
 	"cas-relay/internal/stream"
 )
@@ -43,10 +44,14 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	hub := stream.NewHub(cfg.RingBufferSize)
 	payloadHub := stream.NewPayloadHub()
+	mbox, err := mailbox.New(t.TempDir(), time.Minute)
+	if err != nil {
+		t.Fatalf("mailbox.New: %v", err)
+	}
 
 	lis := bufconn.Listen(bufSize)
 	srv := grpc.NewServer()
-	relayv1.RegisterRelayServer(srv, handler.NewRelayServer(context.Background(), hub, payloadHub, cfg))
+	relayv1.RegisterRelayServer(srv, handler.NewRelayServer(context.Background(), hub, payloadHub, mbox, cfg))
 	go srv.Serve(lis) //nolint:errcheck
 	t.Cleanup(srv.Stop)
 

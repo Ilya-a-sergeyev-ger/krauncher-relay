@@ -463,6 +463,184 @@ func (*CancelTaskResponse) Descriptor() ([]byte, []int) {
 	return file_proto_relay_proto_rawDescGZIP(), []int{7}
 }
 
+// UploadResultRequest carries the encrypted task result from the worker.
+type UploadResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"` // JSON: {"enc": "<base64url(nonce + ciphertext)>"}
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadResultRequest) Reset() {
+	*x = UploadResultRequest{}
+	mi := &file_proto_relay_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadResultRequest) ProtoMessage() {}
+
+func (x *UploadResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_relay_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadResultRequest.ProtoReflect.Descriptor instead.
+func (*UploadResultRequest) Descriptor() ([]byte, []int) {
+	return file_proto_relay_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *UploadResultRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *UploadResultRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type UploadResultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadResultResponse) Reset() {
+	*x = UploadResultResponse{}
+	mi := &file_proto_relay_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadResultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadResultResponse) ProtoMessage() {}
+
+func (x *UploadResultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_relay_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadResultResponse.ProtoReflect.Descriptor instead.
+func (*UploadResultResponse) Descriptor() ([]byte, []int) {
+	return file_proto_relay_proto_rawDescGZIP(), []int{9}
+}
+
+// FetchResultRequest asks for the stored result of a task.
+type FetchResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FetchResultRequest) Reset() {
+	*x = FetchResultRequest{}
+	mi := &file_proto_relay_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchResultRequest) ProtoMessage() {}
+
+func (x *FetchResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_relay_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchResultRequest.ProtoReflect.Descriptor instead.
+func (*FetchResultRequest) Descriptor() ([]byte, []int) {
+	return file_proto_relay_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FetchResultRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+type FetchResultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"` // same JSON the worker uploaded
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FetchResultResponse) Reset() {
+	*x = FetchResultResponse{}
+	mi := &file_proto_relay_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchResultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchResultResponse) ProtoMessage() {}
+
+func (x *FetchResultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_relay_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchResultResponse.ProtoReflect.Descriptor instead.
+func (*FetchResultResponse) Descriptor() ([]byte, []int) {
+	return file_proto_relay_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *FetchResultResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 var File_proto_relay_proto protoreflect.FileDescriptor
 
 const file_proto_relay_proto_rawDesc = "" +
@@ -492,14 +670,24 @@ const file_proto_relay_proto_rawDesc = "" +
 	"\x15UploadPayloadResponse\",\n" +
 	"\x11CancelTaskRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\"\x14\n" +
-	"\x12CancelTaskResponse2\xac\x02\n" +
+	"\x12CancelTaskResponse\"B\n" +
+	"\x13UploadResultRequest\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\x16\n" +
+	"\x14UploadResultResponse\"-\n" +
+	"\x12FetchResultRequest\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\")\n" +
+	"\x13FetchResultResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data2\xc7\x03\n" +
 	"\x05Relay\x12D\n" +
 	"\fWorkerStream\x12\x17.relay.v1.WorkerMessage\x1a\x17.relay.v1.WorkerCommand(\x010\x01\x12B\n" +
 	"\n" +
 	"TaskStream\x12\x1b.relay.v1.TaskStreamRequest\x1a\x15.relay.v1.TaskMessage0\x01\x12P\n" +
 	"\rUploadPayload\x12\x1e.relay.v1.UploadPayloadRequest\x1a\x1f.relay.v1.UploadPayloadResponse\x12G\n" +
 	"\n" +
-	"CancelTask\x12\x1b.relay.v1.CancelTaskRequest\x1a\x1c.relay.v1.CancelTaskResponseB\x1cZ\x1acas-relay/internal/relayv1b\x06proto3"
+	"CancelTask\x12\x1b.relay.v1.CancelTaskRequest\x1a\x1c.relay.v1.CancelTaskResponse\x12M\n" +
+	"\fUploadResult\x12\x1d.relay.v1.UploadResultRequest\x1a\x1e.relay.v1.UploadResultResponse\x12J\n" +
+	"\vFetchResult\x12\x1c.relay.v1.FetchResultRequest\x1a\x1d.relay.v1.FetchResultResponseB\x1cZ\x1acas-relay/internal/relayv1b\x06proto3"
 
 var (
 	file_proto_relay_proto_rawDescOnce sync.Once
@@ -513,7 +701,7 @@ func file_proto_relay_proto_rawDescGZIP() []byte {
 	return file_proto_relay_proto_rawDescData
 }
 
-var file_proto_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_proto_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_proto_relay_proto_goTypes = []any{
 	(*WorkerMessage)(nil),         // 0: relay.v1.WorkerMessage
 	(*WorkerCommand)(nil),         // 1: relay.v1.WorkerCommand
@@ -523,21 +711,29 @@ var file_proto_relay_proto_goTypes = []any{
 	(*UploadPayloadResponse)(nil), // 5: relay.v1.UploadPayloadResponse
 	(*CancelTaskRequest)(nil),     // 6: relay.v1.CancelTaskRequest
 	(*CancelTaskResponse)(nil),    // 7: relay.v1.CancelTaskResponse
+	(*UploadResultRequest)(nil),   // 8: relay.v1.UploadResultRequest
+	(*UploadResultResponse)(nil),  // 9: relay.v1.UploadResultResponse
+	(*FetchResultRequest)(nil),    // 10: relay.v1.FetchResultRequest
+	(*FetchResultResponse)(nil),   // 11: relay.v1.FetchResultResponse
 }
 var file_proto_relay_proto_depIdxs = []int32{
-	0, // 0: relay.v1.Relay.WorkerStream:input_type -> relay.v1.WorkerMessage
-	2, // 1: relay.v1.Relay.TaskStream:input_type -> relay.v1.TaskStreamRequest
-	4, // 2: relay.v1.Relay.UploadPayload:input_type -> relay.v1.UploadPayloadRequest
-	6, // 3: relay.v1.Relay.CancelTask:input_type -> relay.v1.CancelTaskRequest
-	1, // 4: relay.v1.Relay.WorkerStream:output_type -> relay.v1.WorkerCommand
-	3, // 5: relay.v1.Relay.TaskStream:output_type -> relay.v1.TaskMessage
-	5, // 6: relay.v1.Relay.UploadPayload:output_type -> relay.v1.UploadPayloadResponse
-	7, // 7: relay.v1.Relay.CancelTask:output_type -> relay.v1.CancelTaskResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0,  // 0: relay.v1.Relay.WorkerStream:input_type -> relay.v1.WorkerMessage
+	2,  // 1: relay.v1.Relay.TaskStream:input_type -> relay.v1.TaskStreamRequest
+	4,  // 2: relay.v1.Relay.UploadPayload:input_type -> relay.v1.UploadPayloadRequest
+	6,  // 3: relay.v1.Relay.CancelTask:input_type -> relay.v1.CancelTaskRequest
+	8,  // 4: relay.v1.Relay.UploadResult:input_type -> relay.v1.UploadResultRequest
+	10, // 5: relay.v1.Relay.FetchResult:input_type -> relay.v1.FetchResultRequest
+	1,  // 6: relay.v1.Relay.WorkerStream:output_type -> relay.v1.WorkerCommand
+	3,  // 7: relay.v1.Relay.TaskStream:output_type -> relay.v1.TaskMessage
+	5,  // 8: relay.v1.Relay.UploadPayload:output_type -> relay.v1.UploadPayloadResponse
+	7,  // 9: relay.v1.Relay.CancelTask:output_type -> relay.v1.CancelTaskResponse
+	9,  // 10: relay.v1.Relay.UploadResult:output_type -> relay.v1.UploadResultResponse
+	11, // 11: relay.v1.Relay.FetchResult:output_type -> relay.v1.FetchResultResponse
+	6,  // [6:12] is the sub-list for method output_type
+	0,  // [0:6] is the sub-list for method input_type
+	0,  // [0:0] is the sub-list for extension type_name
+	0,  // [0:0] is the sub-list for extension extendee
+	0,  // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_proto_relay_proto_init() }
@@ -551,7 +747,7 @@ func file_proto_relay_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_relay_proto_rawDesc), len(file_proto_relay_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

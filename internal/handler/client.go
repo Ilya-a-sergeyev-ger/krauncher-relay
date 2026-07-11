@@ -1,10 +1,11 @@
-// Copyright (c) 2024-2026 Ilya Sergeev. Licensed under the MIT License.
+// Copyright (c) 2026 Ilya Sergeev. Licensed under the MIT License.
 
 package handler
 
 import (
 	"context"
 	"encoding/json"
+	"os"
 
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
@@ -14,8 +15,10 @@ import (
 	"cas-relay/internal/relayv1"
 )
 
-// maxPayloadBytes caps the encrypted payload body size (1 MB).
-const maxPayloadBytes = 1 << 20
+// maxInlineBytes caps the encrypted payload/result body size. Sized for the
+// 16 MB plaintext inline budget (see doc/values_api_plan.md in the main repo):
+// 16 MB × 4/3 base64 ≈ 21.4 MB plus JSON framing.
+const maxInlineBytes = 22 << 20
 
 // TaskStream implements the server-side streaming RPC for client subscriptions.
 //
@@ -72,8 +75,8 @@ func (s *RelayServer) UploadPayload(ctx context.Context, req *relayv1.UploadPayl
 			"token task_id %q does not match request task_id %q", claims.TaskID, req.TaskId)
 	}
 
-	if len(req.Data) > maxPayloadBytes {
-		return nil, status.Errorf(codes.InvalidArgument, "payload too large (max 1 MB)")
+	if len(req.Data) > maxInlineBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "payload too large (max %d MB)", maxInlineBytes>>20)
 	}
 
 	// Validate that the data is JSON with a non-empty "enc" field.
@@ -94,6 +97,35 @@ func (s *RelayServer) UploadPayload(ctx context.Context, req *relayv1.UploadPayl
 		Msg("payload_delivered")
 
 	return &relayv1.UploadPayloadResponse{}, nil
+}
+
+// FetchResult implements the unary RPC that hands the stored encrypted task
+// result to the client and deletes it from the mailbox (delete-on-fetch).
+func (s *RelayServer) FetchResult(ctx context.Context, req *relayv1.FetchResultRequest) (*relayv1.FetchResultResponse, error) {
+	claims, err := auth.VerifyClientMetadata(ctx, s.cfg.TokenSecret)
+	if err != nil {
+		return nil, status.Errorf(codes.Unauthenticated, "client auth failed: %v", err)
+	}
+	if claims.TaskID != req.TaskId {
+		return nil, status.Errorf(codes.PermissionDenied,
+			"token task_id %q does not match request task_id %q", claims.TaskID, req.TaskId)
+	}
+
+	data, err := s.mailbox.Take(req.TaskId)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, status.Errorf(codes.NotFound, "no result stored for task %s", req.TaskId)
+		}
+		return nil, status.Errorf(codes.Internal, "result fetch failed: %v", err)
+	}
+
+	log.Info().
+		Str("task_id", req.TaskId).
+		Str("user_id", claims.UserID).
+		Int("bytes", len(data)).
+		Msg("result_fetched")
+
+	return &relayv1.FetchResultResponse{Data: data}, nil
 }
 
 // CancelTask implements the unary RPC for client-requested task cancellation.
