@@ -12,9 +12,14 @@ StandardOutput=journal
 StandardError=inherit
 Restart=always
 
+WorkingDirectory=/opt/cas-relay/crt
+EnvironmentFile=/opt/cas-relay/.env
+
 Environment=MILVUSCONF=/opt/cas-relay
 Environment=DEPLOY_MODE=STANDALONE
+
 LoadCredentialEncrypted=cas_relay_secret:/etc/cas-relay/credentials/cas_relay_secret.cred
 LoadCredentialEncrypted=cas_relay_token_secret:/etc/cas-relay/credentials/cas_relay_token_secret.cred
-ExecStart=/opt/cas-relay/run.sh
+ExecStart=/opt/CaS/cas-relay/relay
+
 
