@@ -50,7 +50,10 @@ func (s *RelayServer) WorkerStream(grpcStream relayv1.Relay_WorkerStreamServer) 
 	// Read goroutine: receive from worker, publish to hub.
 	readErrCh := make(chan error, 1)
 	go func() {
-		readErrCh <- workerReadLoop(s.ctx, grpcStream, s.hub, s.payloadHub, outCh, logger)
+		err := workerReadLoop(s.ctx, grpcStream, s.hub, s.payloadHub, outCh, logger)
+		// Only this goroutine registers outCh, so nothing registers it again.
+		s.payloadHub.UnregisterWorker(outCh)
+		readErrCh <- err
 	}()
 
 	// Write loop (main goroutine): forward commands to worker.
@@ -163,25 +166,34 @@ func workerReadLoop(
 			Data:   json.RawMessage(proto.Data),
 		}
 
+		event := parseEvent(msg)
 		ts := hub.GetOrCreate(msg.TaskID)
+		if event.Name == stream.EventKeyExchange {
+			ts.BeginAttempt(event.Pub)
+		}
 		ts.Publish(msg)
 		hub.Touch(msg.TaskID)
 
-		if isKeyExchange(msg) {
-			payloadHub.RegisterWorker(msg.TaskID, outCh)
+		switch event.Name {
+		case stream.EventKeyExchange:
+			payloadHub.RegisterWorker(msg.TaskID, event.Pub, outCh)
 			logger.Info().Str("task_id", msg.TaskID).Msg("worker_registered_for_payload")
-		}
-		if isStreamEnded(msg) {
-			payloadHub.Cleanup(msg.TaskID)
-			scheduleClose(srvCtx, hub, msg.TaskID, logger)
+		case stream.EventStreamEnded:
+			ts.End()
+			payloadHub.Cleanup(msg.TaskID, outCh)
+			scheduleClose(srvCtx, hub, ts, logger)
+		default:
+			payloadHub.WorkerActive(msg.TaskID, outCh)
 		}
 	}
 }
 
 // scheduleClose closes the TaskStream after the grace period.
+// A task given to a worker anew within the grace period keeps its stream.
 // The grace timer is bound to srvCtx: on server shutdown the goroutine
 // closes the stream early instead of outliving the server.
-func scheduleClose(srvCtx context.Context, hub *stream.Hub, taskID string, logger zerolog.Logger) {
+func scheduleClose(srvCtx context.Context, hub *stream.Hub, ts *stream.TaskStream, logger zerolog.Logger) {
+	taskID, attempt := ts.TaskID(), ts.Attempt()
 	logger.Info().
 		Str("task_id", taskID).
 		Dur("grace_sec", streamEndedGrace).
@@ -192,8 +204,9 @@ func scheduleClose(srvCtx context.Context, hub *stream.Hub, taskID string, logge
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-			hub.Close(taskID)
-			logger.Info().Str("task_id", taskID).Msg("stream_closed_after_grace")
+			if hub.CloseAttempt(taskID, ts, attempt) {
+				logger.Info().Str("task_id", taskID).Msg("stream_closed_after_grace")
+			}
 		case <-srvCtx.Done():
 			hub.Close(taskID)
 			logger.Info().Str("task_id", taskID).Msg("stream_closed_on_shutdown")
@@ -201,24 +214,12 @@ func scheduleClose(srvCtx context.Context, hub *stream.Hub, taskID string, logge
 	}()
 }
 
-func isKeyExchange(msg stream.Message) bool {
-	if msg.Type != stream.TypeEvent {
-		return false
-	}
+// parseEvent returns the plaintext event in msg; its Name is empty for other
+// message types and for encrypted events.
+func parseEvent(msg stream.Message) stream.EventData {
 	var evt stream.EventData
-	if err := json.Unmarshal(msg.Data, &evt); err != nil {
-		return false
+	if msg.Type != stream.TypeEvent || json.Unmarshal(msg.Data, &evt) != nil {
+		return stream.EventData{}
 	}
-	return evt.Name == stream.EventKeyExchange
-}
-
-func isStreamEnded(msg stream.Message) bool {
-	if msg.Type != stream.TypeEvent {
-		return false
-	}
-	var evt stream.EventData
-	if err := json.Unmarshal(msg.Data, &evt); err != nil {
-		return false
-	}
-	return evt.Name == stream.EventStreamEnded
+	return evt
 }

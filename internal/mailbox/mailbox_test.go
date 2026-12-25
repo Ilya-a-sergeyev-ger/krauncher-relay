@@ -20,28 +20,28 @@ func newBox(t *testing.T, retention time.Duration) *mailbox.Mailbox {
 	return m
 }
 
-func TestPutTakeRoundtrip(t *testing.T) {
+func TestPutFetchRoundtrip(t *testing.T) {
 	m := newBox(t, time.Minute)
 	blob := []byte(`{"enc":"abc"}`)
 	if err := m.Put("task-1", blob); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	got, err := m.Take("task-1")
+	got, err := m.Fetch("task-1")
 	if err != nil {
-		t.Fatalf("Take: %v", err)
+		t.Fatalf("Fetch: %v", err)
 	}
 	if string(got) != string(blob) {
 		t.Fatalf("got %q, want %q", got, blob)
 	}
-	// Delete-on-fetch: second Take must report not-exist.
-	if _, err := m.Take("task-1"); !os.IsNotExist(err) {
-		t.Fatalf("second Take: want ErrNotExist, got %v", err)
+	// The response may be lost on its way: a second fetch gets it again.
+	if got, err := m.Fetch("task-1"); err != nil || string(got) != string(blob) {
+		t.Fatalf("second Fetch: got %q, %v", got, err)
 	}
 }
 
-func TestTakeMissing(t *testing.T) {
+func TestFetchMissing(t *testing.T) {
 	m := newBox(t, time.Minute)
-	if _, err := m.Take("nope"); !os.IsNotExist(err) {
+	if _, err := m.Fetch("nope"); !os.IsNotExist(err) {
 		t.Fatalf("want ErrNotExist, got %v", err)
 	}
 }
@@ -51,8 +51,8 @@ func TestInvalidTaskIDRejected(t *testing.T) {
 	if err := m.Put("../escape", []byte("x")); err == nil {
 		t.Fatal("Put with path traversal must fail")
 	}
-	if _, err := m.Take("a/b"); err == nil {
-		t.Fatal("Take with path separator must fail")
+	if _, err := m.Fetch("a/b"); err == nil {
+		t.Fatal("Fetch with path separator must fail")
 	}
 }
 
@@ -64,7 +64,7 @@ func TestPutOverwrites(t *testing.T) {
 	if err := m.Put("t", []byte("new")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := m.Take("t")
+	got, err := m.Fetch("t")
 	if err != nil || string(got) != "new" {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -91,10 +91,10 @@ func TestSweepRemovesExpired(t *testing.T) {
 	if n := m.Sweep(); n != 1 {
 		t.Fatalf("Sweep removed %d, want 1", n)
 	}
-	if _, err := m.Take("old"); !os.IsNotExist(err) {
+	if _, err := m.Fetch("old"); !os.IsNotExist(err) {
 		t.Fatalf("old must be swept, got %v", err)
 	}
-	if _, err := m.Take("fresh"); err != nil {
+	if _, err := m.Fetch("fresh"); err != nil {
 		t.Fatalf("fresh must survive: %v", err)
 	}
 }
@@ -114,8 +114,40 @@ func TestSurvivesReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := m2.Take("t")
+	got, err := m2.Fetch("t")
 	if err != nil || string(got) != "persisted" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestFetchedResultExpiresSooner(t *testing.T) {
+	dir := t.TempDir()
+	m, err := mailbox.New(dir, 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Put("t", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	left := func() time.Duration {
+		info, err := os.Stat(filepath.Join(dir, "t"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return time.Until(info.ModTime().Add(10 * time.Minute))
+	}
+	if _, err := m.Fetch("t"); err != nil {
+		t.Fatal(err)
+	}
+	first := left()
+	if first < 110*time.Second || first > 2*time.Minute {
+		t.Fatalf("left after the first fetch: %v, want 2m", first)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if _, err := m.Fetch("t"); err != nil {
+		t.Fatal(err)
+	}
+	if again := left(); again >= first {
+		t.Fatalf("a repeated fetch prolonged the result: %v, was %v", again, first)
 	}
 }

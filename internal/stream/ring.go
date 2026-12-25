@@ -59,6 +59,28 @@ func (r *RingBuffer) Snapshot() []Message {
 	return out
 }
 
+// Last returns a copy of the newest n messages (all when fewer are stored),
+// oldest first.
+func (r *RingBuffer) Last(n int) []Message {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	n = min(n, r.size)
+	out := make([]Message, n)
+	for i := range n {
+		out[i] = r.buf[(r.head+r.size-n+i)%r.cap]
+	}
+	return out
+}
+
+// Reset removes all messages.
+func (r *RingBuffer) Reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clear(r.buf)
+	r.head, r.size = 0, 0
+}
+
 // Len returns the number of messages currently stored.
 func (r *RingBuffer) Len() int {
 	r.mu.RLock()

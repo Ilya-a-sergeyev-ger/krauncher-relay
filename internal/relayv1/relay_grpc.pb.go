@@ -54,7 +54,7 @@ type RelayClient interface {
 	// UploadResult stores the worker's encrypted task result in the relay's
 	// disk mailbox until the client fetches it (worker HMAC auth).
 	UploadResult(ctx context.Context, in *UploadResultRequest, opts ...grpc.CallOption) (*UploadResultResponse, error)
-	// FetchResult retrieves and deletes the stored result for a task
+	// FetchResult retrieves the stored result for a task; it is deleted 2 min later
 	// (client bearer-token auth, scoped to the task_id).
 	FetchResult(ctx context.Context, in *FetchResultRequest, opts ...grpc.CallOption) (*FetchResultResponse, error)
 }
@@ -161,7 +161,7 @@ type RelayServer interface {
 	// UploadResult stores the worker's encrypted task result in the relay's
 	// disk mailbox until the client fetches it (worker HMAC auth).
 	UploadResult(context.Context, *UploadResultRequest) (*UploadResultResponse, error)
-	// FetchResult retrieves and deletes the stored result for a task
+	// FetchResult retrieves the stored result for a task; it is deleted 2 min later
 	// (client bearer-token auth, scoped to the task_id).
 	FetchResult(context.Context, *FetchResultRequest) (*FetchResultResponse, error)
 	mustEmbedUnimplementedRelayServer()

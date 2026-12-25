@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -27,6 +28,9 @@ import (
 	"cas-relay/internal/relayv1"
 	"cas-relay/internal/stream"
 )
+
+// shutdownGrace is how long requests in progress may take to finish on shutdown.
+const shutdownGrace = 5 * time.Second
 
 func main() {
 	cfg, err := config.Load()
@@ -88,9 +92,9 @@ func main() {
 	grpc_health_v1.RegisterHealthServer(grpcSrv, healthSrv)
 	healthSrv.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 
-	go runGC(ctx, hub, cfg)
-	go mbox.RunJanitor(ctx.Done(), cfg.GCInterval)
-	go serveHealthHTTP(cfg.HealthPort, hub, cfg)
+	go runGC(ctx, hub, payloadHub, cfg)
+	go mbox.RunJanitor(ctx.Done(), min(cfg.GCInterval, mailbox.SweepInterval))
+	go serveHealthHTTP(cfg.HealthPort, hub, payloadHub, mbox, cfg)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
@@ -115,7 +119,12 @@ func main() {
 	<-ctx.Done()
 	stop()
 	log.Info().Msg("shutdown_initiated")
+	healthSrv.Shutdown()
+	// Worker streams are open for a worker's whole life, so GracefulStop alone
+	// would never return; meanwhile new connections are refused.
+	force := time.AfterFunc(shutdownGrace, grpcSrv.Stop)
 	grpcSrv.GracefulStop()
+	force.Stop()
 	log.Info().Msg("shutdown_complete")
 }
 
@@ -160,8 +169,8 @@ func setupLogging(cfg *config.Config) {
 	log.Logger = logger
 }
 
-// runGC periodically removes stale TaskStreams from the Hub.
-func runGC(ctx context.Context, hub *stream.Hub, cfg *config.Config) {
+// runGC periodically removes stale TaskStreams and payloads nobody took.
+func runGC(ctx context.Context, hub *stream.Hub, payloadHub *stream.PayloadHub, cfg *config.Config) {
 	ticker := time.NewTicker(cfg.GCInterval)
 	defer ticker.Stop()
 	for {
@@ -169,6 +178,9 @@ func runGC(ctx context.Context, hub *stream.Hub, cfg *config.Config) {
 		case <-ticker.C:
 			if n := hub.GC(cfg.StreamTTL); n > 0 {
 				log.Info().Int("removed", n).Msg("gc_completed")
+			}
+			if n := payloadHub.Sweep(cfg.StreamTTL); n > 0 {
+				log.Info().Int("removed", n).Msg("payloads_swept")
 			}
 		case <-ctx.Done():
 			return
@@ -178,12 +190,21 @@ func runGC(ctx context.Context, hub *stream.Hub, cfg *config.Config) {
 
 // serveHealthHTTP runs a lightweight HTTP server for /healthz on the health port.
 // This complements the gRPC health service and supports HTTP-based probes.
-func serveHealthHTTP(port int, hub *stream.Hub, cfg *config.Config) {
+func serveHealthHTTP(port int, hub *stream.Hub, payloadHub *stream.PayloadHub, mbox *mailbox.Mailbox, cfg *config.Config) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"status":"ok","relay_id":%q,"active_streams":%d}`,
-			cfg.RelayID, hub.Size())
+		state := "ok"
+		if err := mbox.Probe(); err != nil {
+			log.Error().Err(err).Msg("mailbox_not_writable")
+			state = "mailbox_not_writable"
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		payloads, workerTasks := payloadHub.Stats()
+		var mem runtime.MemStats
+		runtime.ReadMemStats(&mem)
+		fmt.Fprintf(w, `{"status":%q,"relay_id":%q,"active_streams":%d,"payloads":%d,"worker_tasks":%d,"goroutines":%d,"heap_mb":%d}`,
+			state, cfg.RelayID, hub.Size(), payloads, workerTasks, runtime.NumGoroutine(), mem.HeapAlloc>>20)
 	})
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", port),

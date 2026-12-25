@@ -5,6 +5,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 
 	"github.com/rs/zerolog/log"
@@ -13,6 +14,7 @@ import (
 
 	"cas-relay/internal/auth"
 	"cas-relay/internal/relayv1"
+	"cas-relay/internal/stream"
 )
 
 // maxInlineBytes caps the encrypted payload/result body size. Sized for the
@@ -88,6 +90,11 @@ func (s *RelayServer) UploadPayload(ctx context.Context, req *relayv1.UploadPayl
 			`invalid payload data: expected {"enc":"<base64url>"}`)
 	}
 
+	// A client that opens the stream again after its end finds the key_exchange
+	// in the backfill and uploads once more; nobody will take that payload.
+	if ts, ok := s.hub.Get(req.TaskId); ok && ts.Ended() {
+		return &relayv1.UploadPayloadResponse{}, nil
+	}
 	s.payloadHub.DeliverPayload(req.TaskId, req.Data)
 
 	log.Info().
@@ -100,7 +107,7 @@ func (s *RelayServer) UploadPayload(ctx context.Context, req *relayv1.UploadPayl
 }
 
 // FetchResult implements the unary RPC that hands the stored encrypted task
-// result to the client and deletes it from the mailbox (delete-on-fetch).
+// result to the client. The mailbox keeps it two more minutes for a repeated fetch.
 func (s *RelayServer) FetchResult(ctx context.Context, req *relayv1.FetchResultRequest) (*relayv1.FetchResultResponse, error) {
 	claims, err := auth.VerifyClientMetadata(ctx, s.cfg.TokenSecret)
 	if err != nil {
@@ -111,7 +118,7 @@ func (s *RelayServer) FetchResult(ctx context.Context, req *relayv1.FetchResultR
 			"token task_id %q does not match request task_id %q", claims.TaskID, req.TaskId)
 	}
 
-	data, err := s.mailbox.Take(req.TaskId)
+	data, err := s.mailbox.Fetch(req.TaskId)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, status.Errorf(codes.NotFound, "no result stored for task %s", req.TaskId)
@@ -143,6 +150,9 @@ func (s *RelayServer) CancelTask(ctx context.Context, req *relayv1.CancelTaskReq
 	}
 
 	if err := s.payloadHub.DeliverCancel(req.TaskId); err != nil {
+		if errors.Is(err, stream.ErrWorkerBusy) {
+			return nil, status.Errorf(codes.Unavailable, "cancel not sent: %v", err)
+		}
 		return nil, status.Errorf(codes.NotFound, "task not running: %v", err)
 	}
 

@@ -34,10 +34,10 @@ func TestResultRoundtrip(t *testing.T) {
 		t.Fatalf("got %q, want %q", resp.Data, resultBlob)
 	}
 
-	// Delete-on-fetch: the second fetch must be NotFound.
+	// The response may be lost on its way: a second fetch gets it again.
 	_, err = e.client.FetchResult(e.clientCtx(taskID), &relayv1.FetchResultRequest{TaskId: taskID})
-	if status.Code(err) != codes.NotFound {
-		t.Fatalf("second fetch: want NotFound, got %v", err)
+	if err != nil {
+		t.Fatalf("second fetch: %v", err)
 	}
 }
 

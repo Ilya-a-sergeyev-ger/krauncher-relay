@@ -85,6 +85,23 @@ func (h *Hub) Close(taskID string) {
 	}
 }
 
+// CloseAttempt closes and removes the stream ts of taskID, unless the task has
+// been given to a worker anew since attempt.
+func (h *Hub) CloseAttempt(taskID string, ts *TaskStream, attempt int) bool {
+	h.mu.Lock()
+	e, ok := h.streams[taskID]
+	ok = ok && e.stream == ts && ts.Attempt() == attempt
+	if ok {
+		delete(h.streams, taskID)
+	}
+	h.mu.Unlock()
+
+	if ok {
+		ts.Close()
+	}
+	return ok
+}
+
 // GC removes streams that are either already closed or have had no activity
 // for longer than ttl (e.g. worker disconnected without sending stream_ended).
 // Stale-but-open streams are closed before removal.

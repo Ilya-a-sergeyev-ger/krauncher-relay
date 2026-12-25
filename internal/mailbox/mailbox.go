@@ -6,6 +6,7 @@
 package mailbox
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ func (m *Mailbox) path(taskID string) (string, error) {
 
 // Put stores the result blob for taskID, replacing any previous one.
 // The write goes through a temp file + rename so a crash mid-write can never
-// leave a truncated blob for Take to return.
+// leave a truncated blob for Fetch to return.
 func (m *Mailbox) Put(taskID string, data []byte) error {
 	path, err := m.path(taskID)
 	if err != nil {
@@ -63,9 +64,17 @@ func (m *Mailbox) Put(taskID string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// Take returns the stored blob for taskID and deletes it.
+// fetchedHold is how long a result is kept after its first fetch, so that a
+// client whose response was lost on the way can fetch it again.
+const fetchedHold = 2 * time.Minute
+
+// SweepInterval bounds how late the janitor deletes a result.
+const SweepInterval = 30 * time.Second
+
+// Fetch returns the stored blob for taskID and leaves it fetchedHold to live
+// (less if its retention ends sooner). A repeated fetch does not prolong it.
 // Returns os.ErrNotExist when no result is stored.
-func (m *Mailbox) Take(taskID string) ([]byte, error) {
+func (m *Mailbox) Fetch(taskID string) ([]byte, error) {
 	path, err := m.path(taskID)
 	if err != nil {
 		return nil, err
@@ -74,10 +83,25 @@ func (m *Mailbox) Take(taskID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Remove(path); err != nil {
-		log.Warn().Err(err).Str("task_id", taskID).Msg("mailbox_remove_failed")
+	// Sweep goes by the file's time: moved back, it expires in fetchedHold.
+	aged := time.Now().Add(fetchedHold - m.retention)
+	if info, err := os.Stat(path); err == nil && aged.Before(info.ModTime()) {
+		if err := os.Chtimes(path, aged, aged); err != nil {
+			log.Warn().Err(err).Str("task_id", taskID).Msg("mailbox_age_failed")
+		}
 	}
 	return data, nil
+}
+
+// Probe checks that a result can be stored.
+func (m *Mailbox) Probe() error {
+	f, err := os.CreateTemp(m.dir, ".probe*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write([]byte("ok"))
+	return errors.Join(err, f.Close())
 }
 
 // Sweep deletes stored results older than the retention period and returns

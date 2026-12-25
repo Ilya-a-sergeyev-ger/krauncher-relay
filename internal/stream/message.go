@@ -47,6 +47,7 @@ type MetricData struct {
 // EventData is the shape of Message.Data when Type == TypeEvent.
 type EventData struct {
 	Name    string          `json:"name"`
+	Pub     string          `json:"pub,omitempty"` // key_exchange: the worker's public key
 	Details json.RawMessage `json:"details,omitempty"`
 }
 
