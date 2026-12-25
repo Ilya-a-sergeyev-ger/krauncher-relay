@@ -32,6 +32,10 @@ import (
 // shutdownGrace is how long requests in progress may take to finish on shutdown.
 const shutdownGrace = 5 * time.Second
 
+// version is the commit the binary is built from, reported by /healthz:
+// go build -ldflags "-X main.version=$(git describe --always --dirty)" -o relay ./cmd/relay
+var version = "dev"
+
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -203,8 +207,8 @@ func serveHealthHTTP(port int, hub *stream.Hub, payloadHub *stream.PayloadHub, m
 		payloads, workerTasks := payloadHub.Stats()
 		var mem runtime.MemStats
 		runtime.ReadMemStats(&mem)
-		fmt.Fprintf(w, `{"status":%q,"relay_id":%q,"active_streams":%d,"payloads":%d,"worker_tasks":%d,"goroutines":%d,"heap_mb":%d}`,
-			state, cfg.RelayID, hub.Size(), payloads, workerTasks, runtime.NumGoroutine(), mem.HeapAlloc>>20)
+		fmt.Fprintf(w, `{"status":%q,"version":%q,"relay_id":%q,"active_streams":%d,"payloads":%d,"worker_tasks":%d,"goroutines":%d,"heap_mb":%d}`,
+			state, version, cfg.RelayID, hub.Size(), payloads, workerTasks, runtime.NumGoroutine(), mem.HeapAlloc>>20)
 	})
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", port),
